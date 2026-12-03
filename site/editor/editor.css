@@ -224,7 +224,7 @@ dialog#editor { width: min(780px, calc(100% - 24px)); max-height: calc(100vh - 2
 .table.compact col.c-type { width: 17%; }
 .table.compact col.c-state { width: 236px; }
 .table.compact col.c-date { width: 104px; }
-.table.compact col.c-act { width: 88px; }
+.table.compact col.c-act { width: 124px; }
 .table.compact .state-stack { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; }
 .table.compact .state { font-size: 12px; padding: 3px 6px; }
 .nowrap { white-space: nowrap; }
@@ -298,7 +298,7 @@ dialog#editor { width: min(780px, calc(100% - 24px)); max-height: calc(100vh - 2
 .dropzone input[type=file] { position: absolute; width: 1px; height: 1px; opacity: 0; }
 .dropzone:focus-within { outline: 2px solid var(--blue); outline-offset: 2px; }
 .table.compact col.c-qa { width: 80px; }
-.table.compact col.c-act-wide { width: 250px; }
+.table.compact col.c-act-wide { width: 290px; }
 a.icon-action { display: inline-grid; place-items: center; text-decoration: none; color: inherit; font-weight: 700; }
 dialog#source-dialog { width: min(760px, calc(100% - 24px)); max-height: calc(100vh - 24px); }
 dialog#source-dialog .editor-body h2 { margin: 0 0 4px; }

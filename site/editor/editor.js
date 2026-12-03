@@ -248,6 +248,7 @@ async function start() {
     data, esc, rpc, cfg, accessToken, flash, render, act, canPublish, fmtDate, iconBtn,
     reload: async () => { await refresh(); render(); },
     download: (name, text) => download(name, text),
+    downloadUrl, fileSlug,
     toCsv: (keys, rows) => toCsv(keys, rows),
   });
   await refresh();
@@ -295,6 +296,7 @@ const byUpdated = (a, b) => (a.updated_at ?? "").localeCompare(b.updated_at ?? "
 const SORTERS = { az: byName, za: (a, b) => byName(b, a), old: (a, b) => byUpdated(a, b) || byName(a, b), new: (a, b) => byUpdated(b, a) || byName(a, b) };
 const ICONS = {
   edit: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4l10.5-10.5a2.1 2.1 0 0 0-4-4L4 16v4Z"/><path d="m13.5 6.5 4 4"/></svg>`,
+  download: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg>`,
   trash: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16"/><path d="M10 11v6M14 11v6"/><path d="M6 7l1 13h10l1-13"/><path d="M9 7V4h6v3"/></svg>`,
 };
 const iconBtn = (icon, label, attrs, cls = "") => `<button type="button" class="icon-action ${cls}" ${attrs} aria-label="${esc(label)}" title="${esc(label)}">${ICONS[icon]}</button>`;
@@ -352,7 +354,7 @@ function listView(std) {
         <td class="clip-cell" title="${esc(types)}">${esc(types)}</td>
         <td>${stateControls(i)}</td>
         <td class="sub nowrap">${esc(fmtDate(i.updated_at))}</td>
-        <td><div class="row-actions">${iconBtn("edit", `Edit ${r.title}`, `data-edit="${i.id}"`)}${canPublish() ? iconBtn("trash", `Move ${r.title} to trash`, `data-trash="${i.id}"`, "danger") : ""}</div></td></tr>`;
+        <td><div class="row-actions">${iconBtn("download", `Download ${r.title}`, `data-download="${i.id}"`)}${iconBtn("edit", `Edit ${r.title}`, `data-edit="${i.id}"`)}${canPublish() ? iconBtn("trash", `Move ${r.title} to trash`, `data-trash="${i.id}"`, "danger") : ""}</div></td></tr>`;
     })
     .join("");
   const nameSort = l.sort === "az" ? "ascending" : l.sort === "za" ? "descending" : "none";
@@ -440,6 +442,11 @@ $("#view").addEventListener("click", async (e) => {
   if (t.dataset.go === "import" && (view === "FSS" || view === "FRS")) { ui.importStd = view; ui.importResult = null; ui.importFile = null; ui.ignored = []; }
   if (t.dataset.go) return go(t.dataset.go);
   if (t.dataset.sourceOpen) return sourceDialog(t.dataset.sourceOpen);
+  if (t.dataset.sourceDownload) return downloadSource(sourceById(t.dataset.sourceDownload));
+  if (t.dataset.download) {
+    const i = data.items.find((x) => x.id === t.dataset.download);
+    return download(`${fileSlug(i.record.title)}.csv`, toCsv(importKeys(i.standard), [i.row]));
+  }
   if (t.dataset.sourceRead) return runReading([t.dataset.sourceRead]);
   if ("sourcesRun" in t.dataset) return runReading();
   if ("sourcesStop" in t.dataset) { srcRun.stop = true; t.disabled = true; return; }
@@ -852,6 +859,7 @@ function sourcesView() {
         <td class="sub nowrap">${esc(fmtDate(s.read_at || s.created_at))}</td>
         <td><div class="row-actions">
           <a class="icon-action" href="${esc(s.url)}" target="_blank" rel="noreferrer" aria-label="Open ${esc(sourceName(s))}" title="Open">↗</a>
+          ${iconBtn("download", `Download ${sourceName(s)}`, `data-source-download="${s.id}"`)}
           ${canPublish() && !["reading"].includes(s.status) ? `<button class="btn" data-source-read="${s.id}">${s.status === "read" ? "Read Again" : "Read"}</button>` : ""}
           ${canPublish() ? (s.status === "hidden" ? `<button class="btn" data-source-status="${s.id}" data-to="restore">Unhide</button>` : `<button class="btn" data-source-status="${s.id}" data-to="hidden" title="Keep it, but don't use it for answers">Hide</button>`) : ""}
           ${canPublish() ? iconBtn("trash", `Move ${sourceName(s)} to trash`, `data-source-status="${s.id}" data-to="trashed"`, "danger") : ""}
@@ -1539,6 +1547,29 @@ for (const b of document.querySelectorAll("#editor [data-close]")) b.onclick = (
 // ---------- CSV ----------
 const csvCell = (v) => { const s = String(v ?? ""); return /[",\n\r]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s; };
 const toCsv = (keys, rows) => "﻿" + [keys.join(","), ...rows.map((r) => keys.map((k) => csvCell(r[k])).join(","))].join("\r\n") + "\r\n";
+const fileSlug = (text) => String(text || "datasponge").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "datasponge";
+// Downloads a stored file (PDF, image, document) under its own name. If the
+// browser can't fetch it directly, it opens in a new tab instead.
+async function downloadUrl(url, name) {
+  try {
+    const r = await fetch(url);
+    if (!r.ok) throw new Error(r.status);
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(await r.blob());
+    a.download = name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  } catch {
+    window.open(url, "_blank", "noopener");
+  }
+}
+// Uploaded files download as the file; websites download as a CSV of what DataSponge has on them.
+function downloadSource(s) {
+  if (s.kind === "file") return downloadUrl(s.url, s.file_name || decodeURIComponent(new URL(s.url).pathname.split("/").pop()) || fileSlug(sourceName(s)));
+  const keys = ["title", "publisher", "url", "status", "summary", "qa", "read_at", "added_at"];
+  const row = { ...s, title: sourceName(s), qa: s.answers.map((a) => data.items.find((i) => i.id === a.record_id)?.record.title).filter(Boolean).join(" | "), added_at: s.created_at };
+  download(`${fileSlug(sourceName(s))}.csv`, toCsv(keys, [row]));
+}
 function download(name, text) {
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([text], { type: "text/csv;charset=utf-8" }));

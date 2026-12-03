@@ -86,7 +86,7 @@ export function storiesView() {
         ? `<select class="state ${s.status}" data-story-status="${s.id}" aria-label="Status of story ${s.story_no}">${Object.entries(STATUS).map(([k, v]) => `<option value="${k}" ${s.status === k ? "selected" : ""}>${v}</option>`).join("")}</select>`
         : `<span class="pill state ${s.status}">${STATUS[s.status]}</span>`}</td>
       <td class="sub nowrap">${esc(ctx.fmtDate(s.updated_at))}</td>
-      <td><div class="row-actions">${ctx.iconBtn("edit", `Edit story ${s.story_no}`, `data-story-edit="${s.id}"`)}${ctx.canPublish() ? ctx.iconBtn("trash", `Move story ${s.story_no} to trash`, `data-story-trash="${s.id}"`, "danger") : ""}</div></td></tr>`).join("");
+      <td><div class="row-actions">${ctx.iconBtn("download", `Download story ${s.story_no}`, `data-story-download="${s.id}"`)}${ctx.iconBtn("edit", `Edit story ${s.story_no}`, `data-story-edit="${s.id}"`)}${ctx.canPublish() ? ctx.iconBtn("trash", `Move story ${s.story_no} to trash`, `data-story-trash="${s.id}"`, "danger") : ""}</div></td></tr>`).join("");
   const filtered = Boolean(l.q || l.kind || l.stage || l.status);
   return `<div class="bar">
       <input type="search" id="story-q" placeholder="Search Stories…" value="${esc(l.q)}" aria-label="Search stories">
@@ -502,6 +502,14 @@ async function runMany() {
 // ---------- events (called from editor.js) ----------
 export function storyClick(t) {
   if ("storyNew" in t.dataset) return openStory(), true;
+  if (t.dataset.storyDownload) {
+    const s = ctx.data.stories.find((x) => x.id === t.dataset.storyDownload);
+    if (s.image_url) {
+      const ext = (new URL(s.image_url).pathname.match(/\.(\w{3,4})$/) || [, "jpg"])[1];
+      return ctx.downloadUrl(s.image_url, `story-${s.story_no}.${ext}`), true;
+    }
+    return ctx.download(`story-${s.story_no}.csv`, ctx.toCsv(SHEET_COLUMNS, [toSheetRow(s)])), true;
+  }
   if (t.dataset.storyEdit) return openStory(ctx.data.stories.find((s) => s.id === t.dataset.storyEdit)), true;
   if ("storyClear" in t.dataset) { Object.assign(state.list, { q: "", kind: "", stage: "", status: "" }); ctx.render(); return true; }
   if (t.dataset.storyTrash) {
